@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+    <title>DocCheck · 智能文档审核</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <style>
+        body {
+            background: #f7f9fc;
+            font-family: 'Inter', system-ui, sans-serif;
+        }
+        .card {
+            background: white;
+            border-radius: 1.5rem;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.04);
+            border: 1px solid #e2edf2;
+        }
+        .doc-panel {
+            font-family: 'Georgia', serif;
+            font-size: 0.85rem;
+            line-height: 1.5;
+            background: #fffef7;
+            border-radius: 1rem;
+            padding: 1rem;
+            border: 1px solid #e9e2d0;
+        }
+        .risk-high {
+            background: #fee2e2;
+            border-left: 4px solid #dc2626;
+            padding: 0.5rem;
+            margin-bottom: 0.5rem;
+        }
+        .risk-med {
+            background: #fff3e3;
+            border-left: 4px solid #f59e0b;
+            padding: 0.5rem;
+            margin-bottom: 0.5rem;
+        }
+        .risk-low {
+            background: #e6f7ec;
+            border-left: 4px solid #10b981;
+            padding: 0.5rem;
+            margin-bottom: 0.5rem;
+        }
+        .diff-added {
+            background: #d4f0d4;
+        }
+        .diff-removed {
+            background: #ffe0e0;
+            text-decoration: line-through;
+        }
+        .agent-step {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            font-size: 0.7rem;
+        }
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #cbd5e1;
+        }
+        .status-active { background: #f59e0b; box-shadow: 0 0 0 2px #fed7aa; }
+        .status-done { background: #10b981; }
+        button:active { transform: scale(0.96); }
+    </style>
+</head>
+<body class="p-5">
+
+    <div class="max-w-7xl mx-auto">
+        <!-- 头部 -->
+        <div class="flex flex-wrap justify-between items-center mb-6">
+            <div class="flex items-center gap-2">
+                <div class="bg-indigo-700 p-2 rounded-xl"><i class="fas fa-file-contract text-white text-xl"></i></div>
+                <span class="text-2xl font-bold text-slate-800">DocCheck</span>
+                <span class="text-sm text-indigo-600">智能文档审核</span>
+            </div>
+            <div class="flex gap-3 text-xs text-slate-500">
+                <span><i class="fas fa-clock"></i> 审核耗时 35min→4min</span>
+                <span><i class="fas fa-coins"></i> Token消耗 <span id="tokenCounter">0</span></span>
+                <span><i class="fas fa-check-double"></i> 准确率88%</span>
+            </div>
+        </div>
+
+        <!-- 文档对比区：两栏（原版 vs 修改版） -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-5 mb-5">
+            <div class="card p-4">
+                <div class="font-medium text-slate-700 mb-2"><i class="fas fa-file"></i> 原版合同</div>
+                <div id="originalDoc" class="doc-panel h-80 overflow-y-auto">
+                    <p><strong>第3条 付款方式</strong><br>甲方在验收合格后90个自然日内支付合同总额的95%，余款作为质量保证金，于质保期满后30日内支付。乙方同意甲方有权从应付账款中直接扣除任何罚款。</p>
+                    <p><strong>第5条 保密条款</strong><br>乙方对甲方商业秘密承担永久保密义务，即使合同终止。违反保密义务赔偿甲方全部损失。</p>
+                </div>
+            </div>
+            <div class="card p-4">
+                <div class="font-medium text-slate-700 mb-2"><i class="fas fa-file-alt"></i> 修改版合同</div>
+                <div id="modifiedDoc" class="doc-panel h-80 overflow-y-auto">
+                    <p><strong>第3条 付款方式</strong><br>甲方在验收合格后<span class="diff-added">30个自然日内</span>支付合同总额的<span class="diff-added">97%</span>，余款作为质量保证金，于质保期满后30日内支付。<span class="diff-removed">乙方同意甲方有权从应付账款中直接扣除任何罚款。</span></p>
+                    <p><strong>第5条 保密条款</strong><br>乙方对甲方商业秘密承担<span class="diff-added">合同终止后3年内</span>保密义务。<span class="diff-removed">永久保密</span>违反保密义务赔偿甲方<span class="diff-added">直接</span>损失。</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- 底部区域：风险审核结果 + Agent流水线 -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+            <div class="card p-4 lg:col-span-2">
+                <div class="font-medium text-slate-700 mb-2"><i class="fas fa-shield-alt"></i> 风险审核结果</div>
+                <div id="riskResult" class="space-y-2 text-sm">
+                    <div class="risk-high">
+                        <div class="font-bold">🔴 高风险：付款周期过长（原版）</div>
+                        <div>90天付款期超出公司标准（30天），修改版已改为30天，建议接受。</div>
+                    </div>
+                    <div class="risk-med">
+                        <div class="font-bold">🟡 中风险：永久保密义务</div>
+                        <div>原版永久保密不合理，修改版改为3年，符合行业惯例。</div>
+                    </div>
+                    <div class="risk-low">
+                        <div class="font-bold">🟢 低风险：单方扣款条款</div>
+                        <div>原版“甲方有权直接扣除罚款”对乙方不利，修改版已删除。</div>
+                    </div>
+                </div>
+            </div>
+            <div class="card p-4">
+                <div class="font-medium text-slate-700 mb-2">多Agent协作流水线</div>
+                <div class="space-y-1 text-xs">
+                    <div class="agent-step"><div class="status-dot" id="dotParse"></div>解析Agent</div>
+                    <div class="agent-step"><div class="status-dot" id="dotKnow"></div>知识Agent</div>
+                    <div class="agent-step"><div class="status-dot" id="dotReview"></div>审查Agent</div>
+                    <div class="agent-step"><div class="status-dot" id="dotDiff"></div>比对Agent</div>
+                    <div class="agent-step"><div class="status-dot" id="dotReport"></div>报告Agent</div>
+                </div>
+                <div id="liveLog" class="text-xs text-slate-400 mt-2 italic">等待审核</div>
+                <button id="runAuditBtn" class="mt-3 w-full bg-indigo-700 hover:bg-indigo-800 text-white rounded-full py-1.5 text-sm transition">开始审核</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const dots = {
+            parse: document.getElementById('dotParse'),
+            know: document.getElementById('dotKnow'),
+            review: document.getElementById('dotReview'),
+            diff: document.getElementById('dotDiff'),
+            report: document.getElementById('dotReport')
+        };
+        const logDiv = document.getElementById('liveLog');
+
+        function setActive(dot) { dot.classList.add('status-active'); dot.classList.remove('status-done'); }
+        function setDone(dot) { dot.classList.remove('status-active'); dot.classList.add('status-done'); }
+        function resetDots() {
+            Object.values(dots).forEach(d => d.className = 'status-dot');
+        }
+        async function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+        async function runAudit() {
+            resetDots();
+            logDiv.innerHTML = '解析Agent: 提取合同条款、金额、日期...';
+            setActive(dots.parse);
+            await sleep(500);
+            setDone(dots.parse);
+
+            logDiv.innerHTML = '知识Agent: 匹配民法典及公司政策...';
+            setActive(dots.know);
+            await sleep(600);
+            setDone(dots.know);
+
+            logDiv.innerHTML = '审查Agent: 识别高风险/中风险/低风险条款...';
+            setActive(dots.review);
+            await sleep(700);
+            setDone(dots.review);
+
+            logDiv.innerHTML = '比对Agent: 检测版本差异，生成变更清单...';
+            setActive(dots.diff);
+            await sleep(500);
+            setDone(dots.diff);
+
+            logDiv.innerHTML = '报告Agent: 生成审核报告...';
+            setActive(dots.report);
+            await sleep(400);
+            setDone(dots.report);
+
+            // 更新风险结果（模拟更丰富内容）
+            const riskDiv = document.getElementById('riskResult');
+            riskDiv.innerHTML = `
+                <div class="risk-high"><div class="font-bold">🔴 高风险：付款周期</div>原版90天付款期超出公司标准，修改版已缩短至30天，建议采纳。</div>
+                <div class="risk-med"><div class="font-bold">🟡 中风险：保密期限</div>原版永久保密不合理，修改版改为3年，符合行业惯例。</div>
+                <div class="risk-low"><div class="font-bold">🟢 低风险：单方扣款条款</div>原版甲方有权直接扣款，修改版已删除，对乙方有利。</div>
+                <div class="risk-low"><div class="font-bold">✅ 其他变更</div>质保金比例由5%调整为3%，符合谈判结果。</div>
+            `;
+            // 更新Token
+            const tokenSpan = document.getElementById('tokenCounter');
+            let cur = parseFloat(tokenSpan.innerText) || 0;
+            tokenSpan.innerText = (cur + 0.8).toFixed(1) + 'k';
+            logDiv.innerHTML = '✅ 审核完成，已生成风险报告与差异清单。';
+        }
+
+        document.getElementById('runAuditBtn').addEventListener('click', runAudit);
+        document.getElementById('tokenCounter').innerText = '0';
+    </script>
+</body>
+</html>
